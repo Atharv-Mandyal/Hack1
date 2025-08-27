@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sign in with Google — Demo</title>
+  <meta name="description" content="A minimal website that uses Google Identity Services to let users sign in with Google." />
+  <!-- Load Google Identity Services -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root{
+      --bg:#0f172a; --card:#111827; --muted:#9aa6b2; --text:#e5e7eb; --accent:#60a5fa;
+    }
+    html,body{height:100%;}
+    body{margin:0; font-family: ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,'Helvetica Neue',Arial; background:linear-gradient(135deg,#0b1020,#0f172a 40%,#1f2937); color:var(--text); display:grid; place-items:center;}
+    .card{width:min(720px,92vw); background:var(--card); padding:28px; border-radius:22px; box-shadow:0 20px 60px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.03);}    
+    h1{margin:0 0 8px; font-size:clamp(20px,3.4vw,28px); letter-spacing:.2px}
+    p{margin:6px 0 18px; color:var(--muted)}
+    .row{display:flex; gap:18px; flex-wrap:wrap; align-items:center}
+    #buttonDiv{min-height:40px}
+    .profile{display:none; align-items:center; gap:14px; padding:14px; border:1px solid rgba(255,255,255,.07); border-radius:16px; background:rgba(255,255,255,.03)}
+    .profile img{width:44px; height:44px; border-radius:50%}
+    .kvs{display:grid; grid-template-columns:max-content 1fr; gap:8px 12px; font-size:14px}
+    .kvs div{color:var(--muted)}
+    .actions{display:flex; gap:10px; margin-top:16px}
+    button{background:#0b1220; color:var(--text); border:1px solid rgba(255,255,255,.08); padding:10px 14px; border-radius:12px; cursor:pointer}
+    button:hover{border-color:rgba(255,255,255,.18)}
+    code{background:#0b1220; padding:2px 6px; border-radius:8px}
+    footer{margin-top:16px; font-size:12px; color:var(--muted)}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Sign in with Google</h1>
+    <p>This demo uses <em>Google Identity Services</em> to authenticate a user and display basic profile info from the ID token. Replace <code>YOUR_GOOGLE_CLIENT_ID</code> below with your own OAuth 2.0 Web Client ID.</p>
+
+    <div class="row">
+      <!-- Google renders its button inside this div -->
+      <div id="buttonDiv"></div>
+      <!-- Custom sign-out and reset controls -->
+      <div class="actions">
+        <button id="signOutBtn" type="button" title="Forget account selection">Sign out</button>
+        <button id="resetBtn" type="button">Reset</button>
+      </div>
+    </div>
+
+    <!-- Where we show user info after sign-in -->
+    <section id="profile" class="profile">
+      <img id="avatar" alt="User avatar" />
+      <div>
+        <div style="font-weight:600" id="fullName">—</div>
+        <div class="kvs">
+          <div>Email</div><div id="email">—</div>
+          <div>Subject (sub)</div><div id="sub">—</div>
+          <div>Issued</div><div id="iat">—</div>
+          <div>Expires</div><div id="exp">—</div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <p><strong>Important:</strong> In production you must verify the ID token on your server using Google's libraries and only trust data after verification.</p>
+    </footer>
+  </main>
+
+  <script>
+    // 1) Replace this with your OAuth 2.0 Web client ID from Google Cloud Console
+    const CLIENT_ID = "YOUR_GOOGLE_CLIENT_ID"; // e.g. 1234567890-abc123def456.apps.googleusercontent.com
+
+    // 2) Initialize the Google Identity Services client and render the button
+    window.onload = () => {
+      if (!CLIENT_ID || CLIENT_ID.includes("YOUR_GOOGLE_CLIENT_ID")) {
+        console.warn("\u26a0\ufe0f Add your OAuth Client ID to CLIENT_ID before using this page.");
+      }
+
+      google.accounts.id.initialize({
+        client_id: CLIENT_ID,
+        callback: handleCredentialResponse,
+        ux_mode: "popup", // use "redirect" if you prefer a full-page redirect
+        auto_select: false,
+        cancel_on_tap_outside: true,
+      });
+
+      // Render the Google button
+      google.accounts.id.renderButton(document.getElementById("buttonDiv"), {
+        type: "standard",
+        theme: "filled_blue",
+        size: "large",
+        shape: "pill",
+        text: "signin_with",
+        logo_alignment: "left",
+      });
+
+      // Optionally show One Tap if you want. Comment out to disable.
+      // google.accounts.id.prompt();
+
+      // Wire up buttons
+      document.getElementById('signOutBtn').addEventListener('click', signOut);
+      document.getElementById('resetBtn').addEventListener('click', resetUI);
+    };
+
+    // 3) Handle the credential response (a JWT ID token)
+    function handleCredentialResponse(response) {
+      const jwt = response.credential; // A JWT ID token
+      if (!jwt) return;
+
+      // Decode the JWT payload (base64url)
+      const payload = JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+
+      // Update UI
+      const profile = document.getElementById('profile');
+      profile.style.display = 'flex';
+      document.getElementById('avatar').src = payload.picture;
+      document.getElementById('fullName').textContent = payload.name || '(no name)';
+      document.getElementById('email').textContent = payload.email || '(no email)';
+      document.getElementById('sub').textContent = payload.sub;
+      document.getElementById('iat').textContent = ts(payload.iat);
+      document.getElementById('exp').textContent = ts(payload.exp);
+
+      // (Optional) Send ID token to your backend for verification & session creation
+      // fetch('/api/auth/google', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id_token: jwt})});
+
+      // If you want to remember the selected account next time, leave auto_select true.
+    }
+
+    // Convert seconds since epoch to readable time
+    function ts(seconds) {
+      if (!seconds) return '—';
+      const d = new Date(seconds * 1000);
+      return d.toLocaleString();
+    }
+
+    // 4) Sign out: disable auto-select & clear UI (client-side only)
+    function signOut(){
+      try { google.accounts.id.disableAutoSelect(); } catch(e) {}
+      resetUI();
+    }
+
+    function resetUI(){
+      const profile = document.getElementById('profile');
+      profile.style.display = 'none';
+      document.getElementById('avatar').src = '';
+      document.getElementById('fullName').textContent = '—';
+      document.getElementById('email').textContent = '—';
+      document.getElementById('sub').textContent = '—';
+      document.getElementById('iat').textContent = '—';
+      document.getElementById('exp').textContent = '—';
+    }
+  </script>
+</body>
+</html>
